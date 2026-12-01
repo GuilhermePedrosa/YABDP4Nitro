@@ -4673,7 +4673,6 @@ var editMessage_default = {
   }
 };
 // src/patches/modules/clientThemes.tsx
-var { UserStore: UserStore4 } = BetterDiscord.Webpack.Stores;
 var CustomUserThemeState = BetterDiscord.Webpack.getMangled(BetterDiscord.Webpack.Filters.bySource("setColors", "setChassisMixAmount", "setGradientAngle", "setAll", "colors:[],"), {
   state: (x) => x?.setState
 });
@@ -4683,161 +4682,21 @@ var ThemeEnum = {
   MIDNIGHT: "midnight",
   DARKER: "darker"
 };
-var ThemeProto = {
-  UNSET: 0,
-  DARK: 1,
-  LIGHT: 2,
-  DARKER: 3,
-  MIDNIGHT: 4
-};
-var ThemeStringToProto = {
-  dark: ThemeProto.DARK,
-  light: ThemeProto.LIGHT,
-  darker: ThemeProto.DARKER,
-  midnight: ThemeProto.MIDNIGHT
-};
-var ThemeProtoToString = {
-  [ThemeProto.DARK]: ThemeEnum.DARK,
-  [ThemeProto.LIGHT]: ThemeEnum.LIGHT,
-  [ThemeProto.DARKER]: ThemeEnum.DARKER,
-  [ThemeProto.MIDNIGHT]: ThemeEnum.MIDNIGHT
-};
-var originalIsPreviewGetter = null;
-function searchProtoClassField(localName, protoClass) {
-  const field = protoClass?.fields?.find((f) => f.localName === localName);
-  if (!field)
-    return;
-  const fieldGetter = Object.values(field).find((value) => typeof value === "function");
-  return fieldGetter?.();
-}
-function getPreloadedUserSettingsActionCreators() {
-  return BetterDiscord.Webpack.getModule((m) => m?.ProtoClass?.typeName?.endsWith?.(".PreloadedUserSettings"));
-}
-function getBinaryReadOptions() {
-  return BetterDiscord.Webpack.getByKeys?.("readerFactory") ?? BetterDiscord.Webpack.getModule(BetterDiscord.Webpack.Filters.byKeys("readerFactory"));
-}
-function getUserSettingsProtoStore() {
-  return BetterDiscord.Webpack.Stores?.UserSettingsProtoStore ?? BetterDiscord.Webpack.getStore?.("UserSettingsProtoStore") ?? BetterDiscord.Webpack.getModule(BetterDiscord.Webpack.Filters.byStoreName("UserSettingsProtoStore"));
-}
-function getClientThemesBackgroundStore() {
-  return BetterDiscord.Webpack.Stores?.ClientThemesBackgroundStore ?? BetterDiscord.Webpack.getStore?.("ClientThemesBackgroundStore") ?? BetterDiscord.Webpack.getModule(BetterDiscord.Webpack.Filters.byStoreName("ClientThemesBackgroundStore"));
-}
-function getAppearanceCreators() {
-  const Preloaded = getPreloadedUserSettingsActionCreators();
-  if (!Preloaded?.ProtoClass)
-    return null;
-  const Appearance = searchProtoClassField("appearance", Preloaded.ProtoClass);
-  const ClientTheme = Appearance ? searchProtoClassField("clientThemeSettings", Appearance) : null;
-  return { Preloaded, Appearance, ClientTheme };
-}
-function normalizeThemeToProto(theme) {
-  if (typeof theme === "number" && theme in ThemeProtoToString)
-    return theme;
-  if (typeof theme === "string" && theme in ThemeStringToProto)
-    return ThemeStringToProto[theme];
-  return ThemeProto.DARK;
-}
-function normalizeThemeToString(theme) {
-  if (typeof theme === "string" && Object.values(ThemeEnum).includes(theme))
-    return theme;
-  if (typeof theme === "number" && theme in ThemeProtoToString)
-    return ThemeProtoToString[theme];
-  return ThemeEnum.DARK;
-}
-function buildClientThemeSettings(ClientTheme, gradientPresetId, custom) {
-  if (custom) {
-    return ClientTheme.create({
-      customUserThemeSettings: {
-        colors: custom.colors,
-        gradientAngle: custom.gradientAngle,
-        baseMix: custom.baseMix ?? custom.chassisMixAmount,
-        gradientColorStops: custom.gradientColorStops
-      }
-    });
-  }
-  if (gradientPresetId >= 0) {
-    return ClientTheme.create({
-      backgroundGradientPresetId: {
-        value: gradientPresetId
-      }
-    });
-  }
-  return;
-}
-function applyLocalProtoTheme(opts) {
-  const creators = getAppearanceCreators();
-  const BINARY_READ_OPTIONS = getBinaryReadOptions();
-  const gradientPresetId = opts.backgroundGradientPresetId ?? -1;
-  if (!creators?.Preloaded || !creators.Appearance || !creators.ClientTheme || !BINARY_READ_OPTIONS) {
-    BetterDiscord.Logger.warn("[clientThemes] Proto action creators unavailable; falling back to gradient dispatch only.");
-    if (gradientPresetId >= 0) {
-      GlobalModules.Dispatcher.dispatch({
-        type: "UPDATE_BACKGROUND_GRADIENT_PRESET",
-        presetId: gradientPresetId
-      });
-    }
-    return false;
-  }
-  const { Preloaded, Appearance, ClientTheme } = creators;
-  const themeProto = normalizeThemeToProto(opts.theme);
-  const currentAppearanceSettings = Preloaded.getCurrentValue?.()?.appearance;
-  const newAppearanceProto = currentAppearanceSettings != null ? Appearance.fromBinary(Appearance.toBinary(currentAppearanceSettings), BINARY_READ_OPTIONS) : Appearance.create();
-  newAppearanceProto.theme = themeProto;
-  const clientThemeSettings = buildClientThemeSettings(ClientTheme, gradientPresetId, opts.custom);
-  if (clientThemeSettings) {
-    newAppearanceProto.clientThemeSettings ??= clientThemeSettings;
-    if (opts.custom) {
-      newAppearanceProto.clientThemeSettings.customUserThemeSettings = clientThemeSettings.customUserThemeSettings;
-      newAppearanceProto.clientThemeSettings.backgroundGradientPresetId = undefined;
-    } else if (gradientPresetId >= 0) {
-      newAppearanceProto.clientThemeSettings.backgroundGradientPresetId = clientThemeSettings.backgroundGradientPresetId;
-      newAppearanceProto.clientThemeSettings.customUserThemeSettings = undefined;
-    }
-  } else {
-    newAppearanceProto.clientThemeSettings = undefined;
-  }
-  const proto = Preloaded.ProtoClass.create();
-  proto.appearance = newAppearanceProto;
-  GlobalModules.Dispatcher.dispatch({
-    type: "USER_SETTINGS_PROTO_UPDATE",
-    local: true,
-    partial: true,
-    settings: {
-      type: 1,
-      proto
-    }
-  });
-  if (gradientPresetId >= 0 && !opts.custom) {
-    GlobalModules.Dispatcher.dispatch({
-      type: "UPDATE_BACKGROUND_GRADIENT_PRESET",
-      presetId: gradientPresetId
-    });
-  }
-  return true;
-}
+var originalIsPreview = null;
 function applySavedClientTheme() {
   const customUserThemeSettings = SettingsStore_default.get("customUserThemeSettings");
   const gradientPresetId = SettingsStore_default.get("lastGradientSettingStore");
   if (customUserThemeSettings?.custom) {
-    try {
-      CustomUserThemeState?.state?.getState?.()?.setAll?.({
-        colors: customUserThemeSettings.custom?.colors,
-        chassisMixAmount: customUserThemeSettings.custom?.baseMix,
-        gradientAngle: customUserThemeSettings.custom?.gradientAngle
-      });
-    } catch {}
+    CustomUserThemeState.state.getState().setAll({
+      colors: customUserThemeSettings.custom?.colors,
+      chassisMixAmount: customUserThemeSettings.custom?.baseMix,
+      gradientAngle: customUserThemeSettings.custom?.gradientAngle
+    });
   } else {
-    try {
-      CustomUserThemeState?.state?.setState?.(CustomUserThemeState.state.getInitialState());
-    } catch {}
+    CustomUserThemeState.state.setState(CustomUserThemeState.state.getInitialState());
   }
   const isSystem = customUserThemeSettings?.theme === "system";
   const theme = !isSystem && Object.values(ThemeEnum).includes(customUserThemeSettings?.theme) ? customUserThemeSettings.theme : ThemeEnum.DARK;
-  applyLocalProtoTheme({
-    backgroundGradientPresetId: gradientPresetId,
-    theme,
-    custom: customUserThemeSettings?.custom || undefined
-  });
   GlobalModules.Dispatcher.dispatch({
     type: "SELECTIVELY_SYNCED_USER_SETTINGS_UPDATE",
     changes: {
@@ -4852,203 +4711,101 @@ function applySavedClientTheme() {
       }
     }
   });
+  if (gradientPresetId >= 0) {
+    GlobalModules.Dispatcher.dispatch({
+      type: "UPDATE_BACKGROUND_GRADIENT_PRESET",
+      presetId: gradientPresetId
+    });
+  }
 }
-function persistThemeSelection(args) {
-  const custom = args?.customUserThemeSettings ? args.customUserThemeSettings : false;
-  const theme = normalizeThemeToString(args?.theme);
+function persistSelection(args) {
   SettingsStore_default.set("customUserThemeSettings", {
-    custom,
-    theme
+    custom: args?.customUserThemeSettings ? args.customUserThemeSettings : false,
+    theme: args?.theme ?? "dark"
   });
   SettingsStore_default.set("lastGradientSettingStore", args?.backgroundGradientPresetId >= 0 ? args.backgroundGradientPresetId : -1);
 }
-function handleSaveClientTheme(args, originalFunction, thisArg) {
-  if (!SettingsStore_default.get("clientThemes")) {
-    return originalFunction.apply(thisArg, [args]);
-  }
-  persistThemeSelection(args);
-  const premiumType = UserStore4?.getCurrentUser?.()?.premiumType ?? 0;
-  if (premiumType === 2) {
-    return originalFunction.apply(thisArg, [args]);
-  }
-  applyLocalProtoTheme({
-    backgroundGradientPresetId: args?.backgroundGradientPresetId,
-    theme: args?.theme,
-    custom: args?.customUserThemeSettings || undefined
-  });
-  if (args?.customUserThemeSettings) {
-    try {
-      CustomUserThemeState?.state?.getState?.()?.setAll?.({
-        colors: args.customUserThemeSettings?.colors,
-        chassisMixAmount: args.customUserThemeSettings?.baseMix ?? args.customUserThemeSettings?.chassisMixAmount,
-        gradientAngle: args.customUserThemeSettings?.gradientAngle
-      });
-    } catch {}
-  }
+function getBackgroundStore() {
+  return BetterDiscord.Webpack.Stores.ClientThemesBackgroundStore;
 }
-function handleProtoChange(proto, user) {
-  try {
-    if (!SettingsStore_default.get("clientThemes"))
-      return;
-    if (proto == null || typeof proto === "string")
-      return;
-    const premiumType = user?.premium_type ?? UserStore4?.getCurrentUser?.()?.premiumType ?? 0;
-    if (premiumType === 2)
-      return;
-    const creators = getAppearanceCreators();
-    if (!creators?.Appearance)
-      return;
-    const gradientPresetId = SettingsStore_default.get("lastGradientSettingStore");
-    const customUserThemeSettings = SettingsStore_default.get("customUserThemeSettings");
-    const hasCustom = !!customUserThemeSettings?.custom;
-    if (gradientPresetId < 0 && !hasCustom)
-      return;
-    proto.appearance ??= creators.Appearance.create();
-    const UserSettingsProtoStore = getUserSettingsProtoStore();
-    const storeAppearance = UserSettingsProtoStore?.settings?.appearance;
-    const clientThemeSettings = creators.ClientTheme ? buildClientThemeSettings(creators.ClientTheme, gradientPresetId, hasCustom ? customUserThemeSettings.custom : undefined) : storeAppearance?.clientThemeSettings;
-    const theme = storeAppearance?.theme ?? normalizeThemeToProto(customUserThemeSettings?.theme ?? ThemeEnum.DARK);
-    proto.appearance = creators.Appearance.create({
-      ...proto.appearance,
-      theme,
-      clientThemeSettings
-    });
-  } catch (err) {
-    BetterDiscord.Logger.error("[clientThemes] handleProtoChange failed:", err);
-  }
-}
-function isSaveClientThemeFn(value) {
-  if (typeof value !== "function")
-    return false;
-  const src = value.toString?.() ?? "";
-  return src.includes("backgroundGradientPresetId") && src.includes("customUserThemeSettings") && (src.includes("SELECTIVELY_SYNCED_USER_SETTINGS_UPDATE") || src.includes("updateAsync"));
-}
-function patchIsPreviewGetter() {
-  if (originalIsPreviewGetter)
-    return true;
-  const store = getClientThemesBackgroundStore();
-  if (!store) {
-    BetterDiscord.Logger.warn("[clientThemes] ClientThemesBackgroundStore not found");
-    return false;
-  }
+function patchIsPreview() {
+  const store = getBackgroundStore();
+  if (originalIsPreview || !store)
+    return;
   const proto = Object.getPrototypeOf(store);
   const desc = Object.getOwnPropertyDescriptor(proto, "isPreview");
-  if (!desc?.get) {
-    BetterDiscord.Logger.warn("[clientThemes] isPreview getter not found on store prototype");
-    return false;
-  }
-  originalIsPreviewGetter = desc.get;
+  if (!desc?.get)
+    return;
+  originalIsPreview = desc.get;
   Object.defineProperty(proto, "isPreview", {
     configurable: true,
     enumerable: desc.enumerable,
     get() {
       if (SettingsStore_default.get("clientThemes"))
         return false;
-      return originalIsPreviewGetter.call(this);
+      return originalIsPreview.call(this);
     }
   });
-  try {
-    store.emitChange?.();
-    UserStore4?.emitChange?.();
-  } catch {}
-  return true;
+  store.emitChange?.();
+  BetterDiscord.Webpack.Stores.UserStore?.emitChange?.();
 }
-function restoreIsPreviewGetter() {
-  if (!originalIsPreviewGetter)
+function restoreIsPreview() {
+  const store = getBackgroundStore();
+  if (!originalIsPreview || !store)
     return;
-  const store = getClientThemesBackgroundStore();
-  if (!store)
-    return;
-  const proto = Object.getPrototypeOf(store);
-  Object.defineProperty(proto, "isPreview", {
+  Object.defineProperty(Object.getPrototypeOf(store), "isPreview", {
     configurable: true,
     enumerable: true,
-    get: originalIsPreviewGetter
+    get: originalIsPreview
   });
-  originalIsPreviewGetter = null;
-}
-function patchSaveClientTheme(patcher) {
-  const withKey = BetterDiscord.Webpack.getWithKey?.(isSaveClientThemeFn, {
-    searchExports: true
-  });
-  if (Array.isArray(withKey) && withKey[0] && withKey[1]) {
-    const [mod, key] = withKey;
-    patcher.instead(mod, key, (_, args, original) => handleSaveClientTheme(args[0], original, _));
-    return true;
-  }
-  const mod = BetterDiscord.Webpack.getModule(BetterDiscord.Webpack.Filters.bySource("backgroundGradientPresetId", "customUserThemeSettings", "updateTheme"));
-  if (!mod)
-    return false;
-  const key = Object.keys(mod).find((k) => isSaveClientThemeFn(mod[k]));
-  if (!key)
-    return false;
-  patcher.instead(mod, key, (_, args, original) => handleSaveClientTheme(args[0], original, _));
-  return true;
+  originalIsPreview = null;
 }
 var clientThemes_default = {
   name: "clientThemes",
   description: "Saves and applies gradient client themes.",
   waitFor: [
-    BetterDiscord.Webpack.Filters.byStoreName("ClientThemesBackgroundStore")
+    BetterDiscord.Webpack.Filters.bySource("backgroundGradientPresetId", "customUserThemeSettings", "SELECTIVELY_SYNCED_USER_SETTINGS_UPDATE")
   ],
+  mangled: {
+    saveClientTheme: (x) => typeof x === "function" && x.toString?.()?.includes?.("backgroundGradientPresetId") && x.toString?.()?.includes?.("SELECTIVELY_SYNCED_USER_SETTINGS_UPDATE")
+  },
   apply(finale, patcher) {
     if (SettingsStore_default.get("clientThemes")) {
-      patchIsPreviewGetter();
-      setTimeout(() => {
-        try {
-          applySavedClientTheme();
-        } catch (err) {
-          BetterDiscord.Logger.error("[clientThemes] startup apply failed:", err);
-        }
-      }, 0);
+      patchIsPreview();
+      applySavedClientTheme();
     }
-    SettingsStore_default.subscribe("clientThemes", (enabled) => {
-      if (enabled) {
-        patchIsPreviewGetter();
-        UserStore4?.emitChange?.();
-      } else {
-        restoreIsPreviewGetter();
-        UserStore4?.emitChange?.();
-      }
+    const mod = finale.modules?.[0];
+    const saveKey = finale.mangled?.saveClientTheme && mod && Object.keys(mod).find((k) => mod[k] === finale.mangled.saveClientTheme) || mod && Object.keys(mod).find((k) => {
+      const src = mod[k]?.toString?.() ?? "";
+      return src.includes("backgroundGradientPresetId") && src.includes("SELECTIVELY_SYNCED_USER_SETTINGS_UPDATE");
     });
-    const savedOk = patchSaveClientTheme(patcher);
-    if (!savedOk) {
-      BetterDiscord.Logger.warn("[clientThemes] Could not locate saveClientTheme (u_); persistence may fail.");
-    }
-    if (GlobalModules.Dispatcher?.dispatch) {
-      patcher.before(GlobalModules.Dispatcher, "dispatch", (_, [action]) => {
-        if (!action || !SettingsStore_default.get("clientThemes"))
-          return;
-        if (action.type === "CONNECTION_OPEN") {
-          handleProtoChange(action.userSettingsProto, action.user);
-        }
-        if (action.type === "USER_SETTINGS_PROTO_UPDATE" && !action.local && action.settings?.proto) {
-          handleProtoChange(action.settings.proto);
-        }
-        if (action.type === "UPDATE_BACKGROUND_GRADIENT_PRESET" && action.presetId != null && action.presetId >= 0) {
-          SettingsStore_default.set("lastGradientSettingStore", action.presetId);
-          SettingsStore_default.set("customUserThemeSettings", {
-            custom: false,
-            theme: SettingsStore_default.get("customUserThemeSettings")?.theme ?? "dark"
-          });
-        }
-        if (action.type === "RESET_PREVIEW_CLIENT_THEME") {
-          const presetId = SettingsStore_default.get("lastGradientSettingStore");
-          if (presetId >= 0) {
-            setTimeout(() => {
-              try {
-                applySavedClientTheme();
-              } catch (err) {
-                BetterDiscord.Logger.error("[clientThemes] re-apply after preview reset failed:", err);
-              }
-            }, 0);
-          }
-        }
+    if (mod && saveKey) {
+      patcher.instead(mod, saveKey, (_, [args], originalFunction) => {
+        if (!SettingsStore_default.get("clientThemes"))
+          return originalFunction.apply(_, [args]);
+        persistSelection(args);
+        applySavedClientTheme();
       });
     }
+    patcher.before(GlobalModules.Dispatcher, "dispatch", (_, [action]) => {
+      if (!action || !SettingsStore_default.get("clientThemes"))
+        return;
+      if (action.type === "UPDATE_BACKGROUND_GRADIENT_PRESET" && action.presetId != null && action.presetId >= 0) {
+        SettingsStore_default.set("lastGradientSettingStore", action.presetId);
+        SettingsStore_default.set("customUserThemeSettings", {
+          custom: false,
+          theme: SettingsStore_default.get("customUserThemeSettings")?.theme ?? "dark"
+        });
+      }
+      if (action.type === "RESET_PREVIEW_CLIENT_THEME") {
+        const presetId = SettingsStore_default.get("lastGradientSettingStore");
+        if (presetId >= 0)
+          queueMicrotask(() => applySavedClientTheme());
+      }
+    });
   },
   revert() {
-    restoreIsPreviewGetter();
+    restoreIsPreview();
   }
 };
 // src/patches/modules/userCallTileBg.ts
@@ -5080,7 +4837,7 @@ var userCallTileBg_default = {
 };
 // src/patches/modules/goLiveModal.tsx
 var { React: React5, Components } = BetterDiscord;
-var { ApplicationStreamingSettingsStore, MediaEngineStore, UserStore: UserStore5 } = BetterDiscord.Webpack.Stores;
+var { ApplicationStreamingSettingsStore, MediaEngineStore, UserStore: UserStore4 } = BetterDiscord.Webpack.Stores;
 var FooterColumn = styled.div({
   display: "flex",
   flexDirection: "column",
@@ -5176,9 +4933,9 @@ function ConfigModal({ props, onClose, forceQuality }) {
     forceQuality("set_max_bitrate", { maxBitrate: data.maxBitrate });
     Object.entries(data).forEach(([key, value]) => SettingsStore_default.set(key, value));
     const connections = Array.from(MediaEngineStore.getMediaEngine()?.connections?.values?.());
-    const streamConnection = connections.filter?.((x) => x?.streamUserId == UserStore5.getCurrentUser().id && x?.context == "stream").find(Boolean);
+    const streamConnection = connections.filter?.((x) => x?.streamUserId == UserStore4.getCurrentUser().id && x?.context == "stream").find(Boolean);
     streamConnection && streamConnection?.updateVideoQuality?.apply?.(streamConnection, []);
-    const audioConnection = connections.filter?.((x) => x?.userId == UserStore5.getCurrentUser().id && x?.context == "default" && !x?.streamUserId).find(Boolean);
+    const audioConnection = connections.filter?.((x) => x?.userId == UserStore4.getCurrentUser().id && x?.context == "default" && !x?.streamUserId).find(Boolean);
     audioConnection && audioConnection?.updateVideoQuality?.apply?.(audioConnection, []);
     onClose();
   }
@@ -5298,10 +5055,10 @@ var goLiveModal_default = {
   }
 };
 // src/ui/AccentColors.tsx
-var { UserProfileStore: UserProfileStore3, UserStore: UserStore6 } = BetterDiscord.Webpack.Stores;
+var { UserProfileStore: UserProfileStore3, UserStore: UserStore5 } = BetterDiscord.Webpack.Stores;
 var { React: React6, Components: Components2 } = BetterDiscord;
 function AccentColors() {
-  const CurrentUser = UserStore6.getCurrentUser();
+  const CurrentUser = UserStore5.getCurrentUser();
   const currentUserProfile = UserProfileStore3.getUserProfile(CurrentUser.id);
   const [primary, setPrimary] = React6.useState(currentUserProfile.themeColors ? `#${currentUserProfile.themeColors[0].toString(16).padStart(6, "0")}` : "#FFCFF8");
   const [accent, setAccent] = React6.useState(currentUserProfile.themeColors ? `#${currentUserProfile.themeColors[1].toString(16).padStart(6, "0")}` : "#FFCFF8");
@@ -5398,7 +5155,7 @@ function CustomBanner() {
 // src/ui/DisplayNameStyle.tsx
 var { React: React9, Components: Components5 } = BetterDiscord;
 var EffectText = BetterDiscord.Webpack.getBySource("UserNameWithEffects").A;
-var { UserStore: UserStore7 } = BetterDiscord.Webpack.Stores;
+var { UserStore: UserStore6 } = BetterDiscord.Webpack.Stores;
 var FONTS = [
   { name: "Bangers", id: 1 },
   { name: "Sakura", id: 3 },
@@ -5591,7 +5348,7 @@ function DisplayNameStyle() {
   return /* @__PURE__ */ React9.createElement("div", null, /* @__PURE__ */ React9.createElement("div", {
     style: { fontSize: "25px", marginBottom: "10px" }
   }, /* @__PURE__ */ React9.createElement(UserNameWithEffects, {
-    userName: UserStore7.getCurrentUser().globalName,
+    userName: UserStore6.getCurrentUser().globalName,
     loop: true,
     shouldWrap: false,
     inProfile: true,
@@ -5837,7 +5594,7 @@ function ProfileEffects() {
 // src/ui/AvatarDecorations.tsx
 var { Components: Components7, React: React11, Webpack: Webpack2 } = BetterDiscord;
 var { useState: useState3, useMemo: useMemo2, useCallback: useCallback2 } = React11;
-var { UserStore: UserStore8 } = Webpack2.Stores;
+var { UserStore: UserStore7 } = Webpack2.Stores;
 var ProductDisplayer = wpGetProxy(Webpack2.Filters.byStrings("),{avatarDecorationSrc:", ",avatarSrcOverride:"), { searchExports: true });
 function OpenAvatarDecorationModalButton() {
   function handleClick() {
@@ -5872,7 +5629,7 @@ function AvatarDecoration({ product, setSkuId }) {
   }, /* @__PURE__ */ React11.createElement(ProductDisplayer, {
     isHighlighted: hovered,
     item: decorationItem,
-    user: UserStore8.getCurrentUser(),
+    user: UserStore7.getCurrentUser(),
     avatarSize: "SIZE_72"
   }));
 }
@@ -5890,7 +5647,7 @@ function InvalidProductDisplay({ product, setSkuId }) {
     avatarSize: "SIZE_72",
     isHighlighted: hovered,
     item: decorationItem,
-    user: UserStore8.getCurrentUser()
+    user: UserStore7.getCurrentUser()
   }));
 }
 function Category2({
@@ -6093,7 +5850,7 @@ var Nameplate = React12.lazy(async () => ({
     declaration: (x) => String(x).includes(".x5CoXR),className:")
   })
 }));
-var { UserStore: UserStore9 } = BetterDiscord.Webpack.Stores;
+var { UserStore: UserStore8 } = BetterDiscord.Webpack.Stores;
 // src/ui/ProfileFrames.tsx
 var { React: React13, Components: Components9 } = BetterDiscord;
 var { Suspense: Suspense3 } = React13;
@@ -6106,7 +5863,7 @@ var ProfileFrameElem = React13.lazy(async () => ({
 }));
 // src/patches/modules/UserProfileV2.tsx
 var { React: React14, Components: Components10 } = BetterDiscord;
-var { UserStore: UserStore10 } = BetterDiscord.Webpack.Stores;
+var { UserStore: UserStore9 } = BetterDiscord.Webpack.Stores;
 var GLOBAL_FILTER = BetterDiscord.Webpack.Filters.bySource(".showNewContentDot?");
 var Scroller = styled.div({
   overflowY: "scroll",
@@ -6143,7 +5900,7 @@ var CardLabel = styled.div({
   letterSpacing: "0.02em"
 });
 function CustomSettingsTab() {
-  const isDeveloper = BadgesStore_default.isImportant(UserStore10.getCurrentUser().id);
+  const isDeveloper = BadgesStore_default.isImportant(UserStore9.getCurrentUser().id);
   const advancedProfileCustomization = SettingsStore_default.get("advancedProfileCustomization");
   const [devText, setDevText] = React14.useState("");
   return /* @__PURE__ */ React14.createElement(Scroller, null, /* @__PURE__ */ React14.createElement(Grid, null, /* @__PURE__ */ React14.createElement(CardTop, {
@@ -6181,7 +5938,7 @@ var UserProfileV2_default = {
       return callback;
     });
     patcher.before(tabSectionReturn.module, tabSectionReturn.key, (a, [args], res) => {
-      if (args?.displayProfile?.userId != UserStore10.getCurrentUser().id)
+      if (args?.displayProfile?.userId != UserStore9.getCurrentUser().id)
         return res;
       if (args?.items && args.items.find((x) => x.text.includes("YABD")))
         return;
@@ -6234,60 +5991,44 @@ var bypassMap = {
   clientThemes: "clientThemes",
   soundboardEverywhere: "soundmojiEnabled"
 };
-function resolveSettingKey(feature) {
-  if (feature == null)
-    return;
-  if (typeof feature === "string")
-    return bypassMap[feature];
-  return bypassMap[feature.name] ?? bypassMap[feature.id];
-}
-function forceClientThemesStoreRefresh() {
-  try {
-    const { UserStore } = BetterDiscord.Webpack.Stores;
-    UserStore?.emitChange?.();
-  } catch {}
-}
+var canUserUse = BetterDiscord.Webpack.getMangled(BetterDiscord.Webpack.Filters.bySource(".getFeatureValue(", "isPremium"), {
+  canUserUse: (x) => typeof x === "function" && x.toString?.().includes?.(".getFeatureValue(")
+}, { mapDeclarations: true });
 var canUserUse_default = {
   name: "canUserUse",
   description: "Unlocks nitro-locked features based on settings.",
   waitFor: [
-    BetterDiscord.Webpack.Filters.bySource("canUseClientThemes:", "canUseCustomStickersEverywhere:")
+    BetterDiscord.Webpack.Filters.byKeys("canUseClientThemes", "canUseCustomStickersEverywhere")
   ],
   apply(finale, patcher) {
-    const canUserUse = BetterDiscord.Webpack.getMangled(BetterDiscord.Webpack.Filters.bySource(".getFeatureValue(", "isPremium"), {
-      canUserUse: (x) => typeof x === "function" && x.toString?.().includes?.(".getFeatureValue(")
-    }, { mapDeclarations: true });
-    if (canUserUse?.canUserUse) {
-      patcher.instead(canUserUse, "canUserUse", (_, [feature, user], originalFunction) => {
-        const settingKey = resolveSettingKey(feature);
-        if (settingKey && SettingsStore_default.get(settingKey))
-          return true;
-        return originalFunction(feature, user);
-      });
-    }
-    const premiumUtils = finale.modules?.[0] ?? BetterDiscord.Webpack.getModule(BetterDiscord.Webpack.Filters.byKeys("canUseClientThemes", "canUseCustomStickersEverywhere"));
+    patcher.instead(canUserUse, "canUserUse", (_, [feature, user], originalFunction) => {
+      const settingKey = bypassMap[feature?.name] ?? bypassMap[feature?.id];
+      if (settingKey && SettingsStore_default.get(settingKey))
+        return true;
+      return originalFunction(feature, user);
+    });
+    const premiumUtils = finale.modules?.[0];
     if (premiumUtils?.canUseClientThemes) {
-      patcher.instead(premiumUtils, "canUseClientThemes", (_, args, originalFunction) => {
+      patcher.instead(premiumUtils, "canUseClientThemes", (_, args, original) => {
         if (SettingsStore_default.get("clientThemes"))
           return true;
-        return originalFunction.apply(_, args);
+        return original.apply(_, args);
       });
-    } else {
-      BetterDiscord.Logger.warn("[canUserUse] could not find canUseClientThemes on PremiumUtils");
     }
     if (premiumUtils?.canUsePremiumAppIcons) {
-      patcher.instead(premiumUtils, "canUsePremiumAppIcons", (_, args, originalFunction) => {
+      patcher.instead(premiumUtils, "canUsePremiumAppIcons", (_, args, original) => {
         if (SettingsStore_default.get("unlockAppIcons"))
           return true;
-        return originalFunction.apply(_, args);
+        return original.apply(_, args);
       });
     }
-    forceClientThemesStoreRefresh();
-    setTimeout(forceClientThemesStoreRefresh, 500);
+    if (SettingsStore_default.get("clientThemes")) {
+      BetterDiscord.Webpack.Stores.UserStore?.emitChange?.();
+    }
   }
 };
 // src/patches/modules/customClientThemes.tsx
-var { React: React15, Components: Components11 } = BetterDiscord;
+var { Components: Components11 } = BetterDiscord;
 var CustomClientThemePanelState = BetterDiscord.Webpack.getMangled(BetterDiscord.Webpack.Filters.bySource("CLIENT_THEMES_EDITOR", "activePanel", "SHARE_MESSAGE"), {
   state: (x) => x?.setState
 });
@@ -6295,21 +6036,19 @@ var CustomUserThemeState2 = BetterDiscord.Webpack.getMangled(BetterDiscord.Webpa
   state: (x) => x?.setState
 });
 function persistAndApplyCustomTheme() {
-  try {
-    const state = CustomUserThemeState2?.state?.getState?.();
-    if (state) {
-      SettingsStore_default.set("customUserThemeSettings", {
-        custom: {
-          colors: state.colors,
-          baseMix: state.chassisMixAmount ?? state.baseMix,
-          gradientAngle: state.gradientAngle,
-          gradientColorStops: state.gradientColorStops
-        },
-        theme: SettingsStore_default.get("customUserThemeSettings")?.theme ?? "dark"
-      });
-      SettingsStore_default.set("lastGradientSettingStore", -1);
-    }
-  } catch {}
+  const state = CustomUserThemeState2?.state?.getState?.();
+  if (state) {
+    SettingsStore_default.set("customUserThemeSettings", {
+      custom: {
+        colors: state.colors,
+        baseMix: state.chassisMixAmount ?? state.baseMix,
+        gradientAngle: state.gradientAngle,
+        gradientColorStops: state.gradientColorStops
+      },
+      theme: SettingsStore_default.get("customUserThemeSettings")?.theme ?? "dark"
+    });
+    SettingsStore_default.set("lastGradientSettingStore", -1);
+  }
   applySavedClientTheme();
 }
 var customClientThemes_default = {
@@ -6318,47 +6057,40 @@ var customClientThemes_default = {
   waitFor: [BetterDiscord.Webpack.Filters.byKeys("openUserSettings")],
   apply(finale, patcher) {
     wpWait(BetterDiscord.Webpack.Filters.bySource("onSaveTheme", "CUSTOM_THEMES_EDITOR", "CUSTOM_THEME_COACHMARK")).then((mod) => {
-      patcher.after(mod, "default", (_, [args], ret) => {
-        const clientThemesEnabled = SettingsStore_default.get("clientThemes");
-        if (!clientThemesEnabled)
+      patcher.after(mod, "default", (_, __, ret) => {
+        if (!SettingsStore_default.get("clientThemes"))
           return;
         const ShareThemeButton = wpGet(BetterDiscord.Webpack.Filters.bySource(`PREMIUM_WISHLIST_CUSTOM_THEMES_EDITOR}`), {
           declaration: BetterDiscord.Webpack.Filters.byStrings("CustomThemesShareModalWrapper"),
           raw: true
         });
         const onSaveTheme = BetterDiscord.Utils.findInTree(ret, (x) => x?.onSaveTheme);
-        ret.props.children[1] = /* @__PURE__ */ React15.createElement("div", {
+        ret.props.children[1] = /* @__PURE__ */ React.createElement("div", {
           style: {
             display: "flex",
             gap: "10px",
             padding: "16px 15px",
             borderTop: "1px solid var(--border-subtle)"
           }
-        }, ShareThemeButton ? /* @__PURE__ */ React15.createElement(ShareThemeButton, null) : null, /* @__PURE__ */ React15.createElement(Components11.Button, {
-          onClick: (e) => {
+        }, ShareThemeButton ? /* @__PURE__ */ React.createElement(ShareThemeButton, null) : null, /* @__PURE__ */ React.createElement(Components11.Button, {
+          onClick: () => {
             CustomClientThemePanelState.state.setState(CustomClientThemePanelState.state.getInitialState());
             finale.modules[0].openUserSettings("appearance_panel");
           },
           style: {
             backgroundColor: "var(--control-secondary-background-default)"
           }
-        }, /* @__PURE__ */ React15.createElement(Components11.Text, {
-          style: {
-            fontSize: "16px",
-            fontWeight: "500"
-          }
-        }, "Back")), /* @__PURE__ */ React15.createElement(Components11.Button, {
+        }, /* @__PURE__ */ React.createElement(Components11.Text, {
+          style: { fontSize: "16px", fontWeight: "500" }
+        }, "Back")), /* @__PURE__ */ React.createElement(Components11.Button, {
           onClick: (e) => {
             try {
               onSaveTheme?.onSaveTheme?.(e);
             } catch {}
             persistAndApplyCustomTheme();
           }
-        }, /* @__PURE__ */ React15.createElement(Components11.Text, {
-          style: {
-            fontSize: "16px",
-            fontWeight: "500"
-          }
+        }, /* @__PURE__ */ React.createElement(Components11.Text, {
+          style: { fontSize: "16px", fontWeight: "500" }
         }, "Apply")));
       });
     });
@@ -6501,10 +6233,10 @@ var blockedUserContext_default = {
   }
 };
 // src/patches/modules/dev.tsx
-var React16 = BetterDiscord.React;
+var React15 = BetterDiscord.React;
 var DELAY_MS = 5000;
 var NOT_STAFF_WARNING_FILTER = BetterDiscord.Webpack.Filters.bySource(".NOT_STAFF_WARNING})");
-var { UserStore: UserStore11, UserProfileStore: UserProfileStore4, SelectedGuildStore: SelectedGuildStore4 } = BetterDiscord.Webpack.Stores;
+var { UserStore: UserStore10, UserProfileStore: UserProfileStore4, SelectedGuildStore: SelectedGuildStore4 } = BetterDiscord.Webpack.Stores;
 var tail = Promise.resolve();
 var seen = new Set;
 function enqueueFetchProfile(id, options = {}) {
@@ -6533,14 +6265,14 @@ var dev_default = {
     const mod = getKey(finale.modules[0], (x) => x?.type);
     patcher.after(mod.module, mod.key, (_, args, res) => {
       SettingsStore_default.get("fetchMemberOnScroll") && ensureGuildUserProfile(args[0].message.author.id, SelectedGuildStore4.getGuildId());
-      if (!BadgesStore_default.isImportant(UserStore11.getCurrentUser().id))
+      if (!BadgesStore_default.isImportant(UserStore10.getCurrentUser().id))
         return res;
       const user = args[0]?.message?.author;
       if (!user)
         return res;
       if (!res.props.badges.find((x) => x.key.includes("yabd")) && (BadgesStore_default.check(user.id) || BadgesStore_default.isImportant(user.id))) {
         const badges = BadgesStore_default.returnRespondingBadges(user.id);
-        res.props.badges.unshift(...badges.map((x) => /* @__PURE__ */ React16.createElement("img", {
+        res.props.badges.unshift(...badges.map((x) => /* @__PURE__ */ React15.createElement("img", {
           key: `yabd-${x.id}`,
           height: "16px",
           width: "16px",
@@ -6554,7 +6286,7 @@ var dev_default = {
   }
 };
 // src/patches/contextMenus/message.tsx
-var { React: React17 } = BetterDiscord;
+var { React: React16 } = BetterDiscord;
 var DiscordNativeModule = BetterDiscord.Webpack.getByKeys("purgeMemory");
 var message_default = {
   id: "message",
@@ -6594,20 +6326,20 @@ var message_default = {
         DiscordNativeModule.purgeMemory();
       }, 1000);
     }
-    const Menu = /* @__PURE__ */ React17.createElement(BetterDiscord.ContextMenu.Item, {
+    const Menu = /* @__PURE__ */ React16.createElement(BetterDiscord.ContextMenu.Item, {
       onClose: CloseAllContextMenus,
       action: startDownload,
       leadingAccessory: {
         type: "icon",
-        icon: () => /* @__PURE__ */ React17.createElement(Icon, {
+        icon: () => /* @__PURE__ */ React16.createElement(Icon, {
           width: "22",
           icon: "mdi:download"
         })
       },
-      label: /* @__PURE__ */ React17.createElement(ContextMenuWrapper, null, /* @__PURE__ */ React17.createElement(ContextMenuLabel, null), /* @__PURE__ */ React17.createElement("span", null, "Download Attachment(s)")),
+      label: /* @__PURE__ */ React16.createElement(ContextMenuWrapper, null, /* @__PURE__ */ React16.createElement(ContextMenuLabel, null), /* @__PURE__ */ React16.createElement("span", null, "Download Attachment(s)")),
       id: "yabdp4nitro-download-attachments"
     });
-    const Sep = /* @__PURE__ */ React17.createElement(BetterDiscord.ContextMenu.Separator, null);
+    const Sep = /* @__PURE__ */ React16.createElement(BetterDiscord.ContextMenu.Separator, null);
     attachmentsLmao.length > 0 && res.props.children.props.children.push(Sep, Menu);
   }
 };
@@ -6651,7 +6383,7 @@ var expressionPicker_default = {
   }
 };
 // src/patches/contextMenus/streamContext.tsx
-var { UserStore: UserStore12 } = BetterDiscord.Webpack.Stores;
+var { UserStore: UserStore11 } = BetterDiscord.Webpack.Stores;
 var Slider = BetterDiscord.Webpack.getByStrings("initialValue", "label", "sortedMarkers", {
   searchExports: true
 });
@@ -6659,7 +6391,7 @@ var streamContext_default = {
   id: "stream-context",
   callback(res, props) {
     const sharpenStreamsEnabled = SettingsStore_default.get("sharpenStreams");
-    const currentUserId = UserStore12.getCurrentUser().id;
+    const currentUserId = UserStore11.getCurrentUser().id;
     const streamingUserId = props?.stream?.ownerId;
     const userSharpnessPreferences = BetterDiscord.Hooks.useStateFromStores([SettingsStore_default], () => SettingsStore_default.get("userSharpenPreferences"));
     const streamSharpnessPreference = userSharpnessPreferences?.[streamingUserId] ?? 0;
@@ -7183,38 +6915,38 @@ function startChangelog(sourceVersion) {
 }
 
 // src/ui/Debug.tsx
-var { React: React18 } = BetterDiscord;
+var { React: React17 } = BetterDiscord;
 var LEVEL_COLOR = { warn: "#f0b232", error: "#f23f43" };
 function DebugPanel() {
-  const [snapshot, setSnapshot] = React18.useState(getDebugSnapshot());
-  React18.useEffect(() => {
+  const [snapshot, setSnapshot] = React17.useState(getDebugSnapshot());
+  React17.useEffect(() => {
     const id = setInterval(() => setSnapshot(getDebugSnapshot()), 1000);
     return () => clearInterval(id);
   }, []);
   const { log, patches, stillPending } = snapshot;
   const patchEntries = Object.entries(patches);
-  return /* @__PURE__ */ React18.createElement("div", {
+  return /* @__PURE__ */ React17.createElement("div", {
     style: { display: "flex", flexDirection: "column", gap: 14, fontSize: 13 }
-  }, !!stillPending.length && /* @__PURE__ */ React18.createElement(Section, {
+  }, !!stillPending.length && /* @__PURE__ */ React17.createElement(Section, {
     title: `Still Hanging (${stillPending.length})`
-  }, stillPending.map((p) => /* @__PURE__ */ React18.createElement(Row, {
+  }, stillPending.map((p) => /* @__PURE__ */ React17.createElement(Row, {
     key: p.label,
     left: p.label,
     right: `${(p.elapsedMs / 1000).toFixed(1)}s`,
     color: "#f0b232"
-  }))), /* @__PURE__ */ React18.createElement(Section, {
+  }))), /* @__PURE__ */ React17.createElement(Section, {
     title: `Patches (${patchEntries.length})`,
     empty: "No patches have loaded yet."
-  }, patchEntries.map(([name, s]) => /* @__PURE__ */ React18.createElement(Row, {
+  }, patchEntries.map(([name, s]) => /* @__PURE__ */ React17.createElement(Row, {
     key: name,
     left: name,
     right: s.ok ? `${s.ms}ms` : "failed",
     color: s.ok ? "#23a55a" : "#f23f43",
     sub: s.error
-  }))), /* @__PURE__ */ React18.createElement(Section, {
+  }))), /* @__PURE__ */ React17.createElement(Section, {
     title: `Log (${log.length})`,
     empty: "No warnings or errors — looking good."
-  }, [...log].reverse().map((e, i) => /* @__PURE__ */ React18.createElement(Row, {
+  }, [...log].reverse().map((e, i) => /* @__PURE__ */ React17.createElement(Row, {
     key: i,
     left: e.msg,
     right: `+${e.t}ms`,
@@ -7222,8 +6954,8 @@ function DebugPanel() {
   }))));
 }
 function Section({ title, children, empty }) {
-  const items = React18.Children.toArray(children).filter(Boolean);
-  return /* @__PURE__ */ React18.createElement("div", null, /* @__PURE__ */ React18.createElement("div", {
+  const items = React17.Children.toArray(children).filter(Boolean);
+  return /* @__PURE__ */ React17.createElement("div", null, /* @__PURE__ */ React17.createElement("div", {
     style: {
       color: "var(--text-muted)",
       fontWeight: 600,
@@ -7232,30 +6964,30 @@ function Section({ title, children, empty }) {
       fontSize: 11,
       letterSpacing: 0.3
     }
-  }, title), items.length ? /* @__PURE__ */ React18.createElement("div", {
+  }, title), items.length ? /* @__PURE__ */ React17.createElement("div", {
     style: { display: "flex", flexDirection: "column", gap: 2, maxHeight: 240, overflowY: "auto" }
-  }, items) : empty && /* @__PURE__ */ React18.createElement("div", {
+  }, items) : empty && /* @__PURE__ */ React17.createElement("div", {
     style: { color: "var(--text-muted)", fontSize: 12, fontStyle: "italic" }
   }, empty));
 }
 function Row({ left, right, color, sub }) {
-  return /* @__PURE__ */ React18.createElement("div", {
+  return /* @__PURE__ */ React17.createElement("div", {
     style: { padding: "6px 8px", borderRadius: 4 }
-  }, /* @__PURE__ */ React18.createElement("div", {
+  }, /* @__PURE__ */ React17.createElement("div", {
     style: { display: "flex", justifyContent: "space-between", gap: 8 }
-  }, /* @__PURE__ */ React18.createElement("span", {
+  }, /* @__PURE__ */ React17.createElement("span", {
     style: { color: "var(--text-normal)", wordBreak: "break-word" }
-  }, left), /* @__PURE__ */ React18.createElement("span", {
+  }, left), /* @__PURE__ */ React17.createElement("span", {
     style: { color, flexShrink: 0, fontFamily: "var(--font-code)" }
-  }, right)), sub && /* @__PURE__ */ React18.createElement("div", {
+  }, right)), sub && /* @__PURE__ */ React17.createElement("div", {
     style: { color: "var(--text-muted)", fontSize: 11, marginTop: 2, wordBreak: "break-word" }
   }, sub));
 }
 
 // src/index.tsx
 var { Components: Components12 } = BetterDiscord;
-var { React: React19 } = BetterDiscord;
-var { UserStore: UserStore13, ApexExperimentStore, OverridePremiumTypeStore: OverridePremiumTypeStore2 } = BetterDiscord.Webpack.Stores;
+var { React: React18 } = BetterDiscord;
+var { UserStore: UserStore12, ApexExperimentStore, OverridePremiumTypeStore: OverridePremiumTypeStore2 } = BetterDiscord.Webpack.Stores;
 var SettingsSchema = [
   {
     key: "screenSharing",
@@ -7685,11 +7417,11 @@ var SettingsSchema = [
       const update = (patch) => {
         onChange({ link, type, ...patch });
       };
-      return /* @__PURE__ */ React19.createElement(React19.Fragment, null, /* @__PURE__ */ React19.createElement(Components12.TextInput, {
+      return /* @__PURE__ */ React18.createElement(React18.Fragment, null, /* @__PURE__ */ React18.createElement(Components12.TextInput, {
         value: link,
         placeholder: "https://cdn.discordapp.com/attachments/...",
         onChange: (v) => update({ link: v })
-      }), /* @__PURE__ */ React19.createElement(Components12.DropdownInput, {
+      }), /* @__PURE__ */ React18.createElement(Components12.DropdownInput, {
         value: type,
         options: [
           { label: "Image", value: "png" },
@@ -7807,7 +7539,7 @@ Select VPN Mode if you have enabled a VPN.`,
       BetterDiscord.Logger.log("New update version found!");
       this.notification = BetterDiscord.UI.showNotification({
         title: "YABDP4Nitro Update Available",
-        icon: () => /* @__PURE__ */ React19.createElement(Icon, {
+        icon: () => /* @__PURE__ */ React18.createElement(Icon, {
           icon: "mdi:update",
           width: "20"
         }),
@@ -7892,14 +7624,14 @@ Select VPN Mode if you have enabled a VPN.`,
     FFmpegStore_default.unload();
     controller.abort();
     controller = new AbortController;
-    UserStore13.getCurrentUser().premiumType = OverridePremiumTypeStore2.getPremiumTypeActual();
+    UserStore12.getCurrentUser().premiumType = OverridePremiumTypeStore2.getPremiumTypeActual();
     BetterDiscord.Logger.info(`(v${package_default.version}) has stopped.`);
   }
   renderControl(def, value) {
     const onChange = (v) => {
       SettingsStore_default.set(def.key, v);
       if (def.key == "changePremiumType2" && v != -1)
-        UserStore13.getCurrentUser().premiumType = OverridePremiumTypeStore2.getPremiumTypeActual();
+        UserStore12.getCurrentUser().premiumType = OverridePremiumTypeStore2.getPremiumTypeActual();
       if (def.key == "experiments")
         startSet();
       if (def.key == "enableClipsExperiment") {
@@ -7913,28 +7645,28 @@ Select VPN Mode if you have enabled a VPN.`,
     };
     switch (def.type) {
       case "custom":
-        return /* @__PURE__ */ React19.createElement(def.Custom, {
+        return /* @__PURE__ */ React18.createElement(def.Custom, {
           value,
           options: def.options,
           onChange
         });
       case "boolean":
-        return /* @__PURE__ */ React19.createElement(Components12.SwitchInput, {
+        return /* @__PURE__ */ React18.createElement(Components12.SwitchInput, {
           value,
           onChange
         });
       case "number":
-        return /* @__PURE__ */ React19.createElement(Components12.NumberInput, {
+        return /* @__PURE__ */ React18.createElement(Components12.NumberInput, {
           value,
           onChange
         });
       case "string":
-        return /* @__PURE__ */ React19.createElement(Components12.TextInput, {
+        return /* @__PURE__ */ React18.createElement(Components12.TextInput, {
           value,
           onChange
         });
       case "select":
-        return /* @__PURE__ */ React19.createElement(Components12.DropdownInput, {
+        return /* @__PURE__ */ React18.createElement(Components12.DropdownInput, {
           value,
           options: def.options,
           onChange
@@ -7954,27 +7686,27 @@ Select VPN Mode if you have enabled a VPN.`,
         (acc[def.category] ??= []).push(def);
         return acc;
       }, {});
-      return /* @__PURE__ */ React19.createElement(React19.Fragment, null, Object.entries(grouped).map(([category, defs]) => /* @__PURE__ */ React19.createElement(Components12.SettingGroup, {
+      return /* @__PURE__ */ React18.createElement(React18.Fragment, null, Object.entries(grouped).map(([category, defs]) => /* @__PURE__ */ React18.createElement(Components12.SettingGroup, {
         key: category,
         name: category,
         collapsible: true,
         shown: false
-      }, defs.map((def) => /* @__PURE__ */ React19.createElement(Components12.SettingItem, {
+      }, defs.map((def) => /* @__PURE__ */ React18.createElement(Components12.SettingItem, {
         key: def.key,
         name: def.label,
         note: def.note
-      }, this.renderControl(def, values[def.key]))))), BadgesStore_default.isDeveloper(UserStore13.getCurrentUser().id) && /* @__PURE__ */ React19.createElement(Components12.SettingGroup, {
+      }, this.renderControl(def, values[def.key]))))), BadgesStore_default.isDeveloper(UserStore12.getCurrentUser().id) && /* @__PURE__ */ React18.createElement(Components12.SettingGroup, {
         name: "Debug",
         collapsible: true,
         shown: false
-      }, /* @__PURE__ */ React19.createElement(DebugPanel, null)), /* @__PURE__ */ React19.createElement("div", {
+      }, /* @__PURE__ */ React18.createElement(DebugPanel, null)), /* @__PURE__ */ React18.createElement("div", {
         style: { padding: "5px", display: "flex", justifyContent: "space-between" }
-      }, /* @__PURE__ */ React19.createElement(Components12.Tooltip, {
+      }, /* @__PURE__ */ React18.createElement(Components12.Tooltip, {
         text: "Check recent changelog"
       }, (props) => {
-        return /* @__PURE__ */ React19.createElement("div", {
+        return /* @__PURE__ */ React18.createElement("div", {
           ...props
-        }, /* @__PURE__ */ React19.createElement(Icon, {
+        }, /* @__PURE__ */ React18.createElement(Icon, {
           onContextMenu: (event) => {
             const menu = BetterDiscord.ContextMenu.buildMenu(this.buildChangelogMenu());
             BetterDiscord.ContextMenu.open(event, menu);
@@ -7983,11 +7715,11 @@ Select VPN Mode if you have enabled a VPN.`,
           width: 24,
           icon: "material-symbols:update"
         }));
-      }), /* @__PURE__ */ React19.createElement(Components12.Tooltip, {
+      }), /* @__PURE__ */ React18.createElement(Components12.Tooltip, {
         text: "Copy debug info to clipboard"
-      }, (props) => /* @__PURE__ */ React19.createElement("div", {
+      }, (props) => /* @__PURE__ */ React18.createElement("div", {
         ...props
-      }, /* @__PURE__ */ React19.createElement(Icon, {
+      }, /* @__PURE__ */ React18.createElement(Icon, {
         onClick: () => {
           const payload = {
             version: package_default.version,

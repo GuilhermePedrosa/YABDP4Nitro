@@ -2,7 +2,7 @@ import { BetterDiscord } from "@shared/*";
 import { wpGet, wpWait } from "../../global/webpack";
 import SettingsStore from "../../global/stores/SettingsStore.ts";
 import { applySavedClientTheme } from "./clientThemes.tsx";
-const { React, Components } = BetterDiscord;
+const { Components } = BetterDiscord;
 
 const CustomClientThemePanelState = BetterDiscord.Webpack.getMangled(
 	BetterDiscord.Webpack.Filters.bySource("CLIENT_THEMES_EDITOR", "activePanel", "SHARE_MESSAGE"),
@@ -25,22 +25,18 @@ const CustomUserThemeState = BetterDiscord.Webpack.getMangled(
 );
 
 function persistAndApplyCustomTheme() {
-	try {
-		const state = CustomUserThemeState?.state?.getState?.();
-		if (state) {
-			SettingsStore.set("customUserThemeSettings", {
-				custom: {
-					colors: state.colors,
-					baseMix: state.chassisMixAmount ?? state.baseMix,
-					gradientAngle: state.gradientAngle,
-					gradientColorStops: state.gradientColorStops,
-				},
-				theme: SettingsStore.get("customUserThemeSettings")?.theme ?? "dark",
-			});
-			SettingsStore.set("lastGradientSettingStore", -1);
-		}
-	} catch {
-		/* ignore */
+	const state = CustomUserThemeState?.state?.getState?.();
+	if (state) {
+		SettingsStore.set("customUserThemeSettings", {
+			custom: {
+				colors: state.colors,
+				baseMix: state.chassisMixAmount ?? state.baseMix,
+				gradientAngle: state.gradientAngle,
+				gradientColorStops: state.gradientColorStops,
+			},
+			theme: SettingsStore.get("customUserThemeSettings")?.theme ?? "dark",
+		});
+		SettingsStore.set("lastGradientSettingStore", -1);
 	}
 	applySavedClientTheme();
 }
@@ -57,9 +53,8 @@ export default {
 				"CUSTOM_THEME_COACHMARK"
 			)
 		).then((mod) => {
-			patcher.after(mod, "default", (_, [args], ret) => {
-				const clientThemesEnabled = SettingsStore.get("clientThemes");
-				if (!clientThemesEnabled) return;
+			patcher.after(mod, "default", (_, __, ret) => {
+				if (!SettingsStore.get("clientThemes")) return;
 
 				const ShareThemeButton = wpGet(
 					BetterDiscord.Webpack.Filters.bySource(`PREMIUM_WISHLIST_CUSTOM_THEMES_EDITOR}`),
@@ -84,7 +79,7 @@ export default {
 					>
 						{ShareThemeButton ? <ShareThemeButton /> : null}
 						<Components.Button
-							onClick={(e) => {
+							onClick={() => {
 								CustomClientThemePanelState.state.setState(
 									CustomClientThemePanelState.state.getInitialState()
 								);
@@ -94,12 +89,7 @@ export default {
 								backgroundColor: "var(--control-secondary-background-default)",
 							}}
 						>
-							<Components.Text
-								style={{
-									fontSize: "16px",
-									fontWeight: "500",
-								}}
-							>
+							<Components.Text style={{ fontSize: "16px", fontWeight: "500" }}>
 								Back
 							</Components.Text>
 						</Components.Button>
@@ -113,12 +103,7 @@ export default {
 								persistAndApplyCustomTheme();
 							}}
 						>
-							<Components.Text
-								style={{
-									fontSize: "16px",
-									fontWeight: "500",
-								}}
-							>
+							<Components.Text style={{ fontSize: "16px", fontWeight: "500" }}>
 								Apply
 							</Components.Text>
 						</Components.Button>
